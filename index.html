@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Lemon and spoon race</title>
+<meta name="claude:search" content="A sports day lemon and spoon race game, like an egg and spoon race. Hold to run and tilt the spoon left and right to keep the lemon balanced while racing three rivals over 100 metres. Bright cartoon field with lanes, bunting and a big spoon to watch.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Chango&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#58b04a;color:#23331a;font:700 17px/1.45 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#hud{position:fixed;top:14px;left:18px;right:18px;display:flex;justify-content:space-between;font:900 24px Nunito,sans-serif;pointer-events:none}
+#card{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);width:min(430px,calc(100% - 32px));padding:26px;text-align:center;background:#fffbe6;border-radius:18px;box-shadow:0 8px 0 #23331a40}
+h1{font:400 clamp(32px,7vw,44px)/1.05 Chango,Nunito,sans-serif;margin:0 0 12px;color:#23331a}
+p{margin:0 0 16px;white-space:pre-line}
+button{font:900 19px Nunito,sans-serif;color:#23331a;border:0;border-radius:12px;background:#ffd91f;box-shadow:0 4px 0 #c79a00;min-height:48px;padding:8px 32px;cursor:pointer;touch-action:none}
+button:active,button.on{transform:translateY(3px);box-shadow:0 1px 0 #c79a00}
+button:focus-visible{outline:3px solid #23331a;outline-offset:3px}
+#pad{position:fixed;left:14px;right:14px;bottom:14px;display:flex;justify-content:space-between;gap:10px;max-width:760px;margin:auto}
+#pad button{padding:8px 18px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud"><span id="place"></span><span id="time"></span></div>
+<div id="card"><h1 id="title">Lemon and spoon race</h1>
+<p id="text">Hold ↑ or Space to run. Use ← and → to tilt the spoon and roll the lemon back to the middle. The faster you go, the more it wobbles.</p>
+<button id="go">Start race</button></div>
+<div id="pad"><button data-k="l">◀ Tilt</button><button data-k="run">Run</button><button data-k="r">Tilt ▶</button></div>
+<script>{
+const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),R=Math.random,TAU=Math.PI*2;
+const LEN=100,VMAX=7,DROP=1.7,key={l:0,r:0,run:0};
+const LOOK=[['Pip','#3b6fd4','#6b3f22','#f0c39a'],['Olive','#a13fb0','#241812','#8d5a3a'],['Basil','#f07c22','#d8a23a','#f3cda8'],['You','#e0323c','#2d1b12','#c98d62']];
+let W,H,state='menu',racers,clock=0,wait=0,b=0,bv=0,tilt=0,done=0,t=0,best=null;
+try{best=+localStorage.getItem('lemon-best')||null}catch{}
+const clamp=(v,a,z)=>Math.min(z,Math.max(a,v));
+function reset(){racers=LOOK.map((l,i)=>({l,i,x:0,v:0,ph:R()*6,drop:0,end:0,pace:4.9+R()*1.0,me:i==3}));b=bv=tilt=clock=done=0}
+function start(){reset();state='count';wait=3;$('card').hidden=true;document.activeElement?.blur()}
+function drop(r){r.drop=DROP;r.v=0;r.side=r.me?Math.sign(b)||1:(R()<.5?-1:1)}
+function update(dt){
+  t+=dt;
+  if(state=='count'){wait-=dt;if(wait<=0)state='race'}
+  if(state!='race'&&state!='end')return;
+  if(state=='race')clock+=dt;
+  for(const r of racers){
+    if(r.drop>0){r.drop-=dt;if(r.drop<=0&&r.me)b=bv=0;continue}
+    let want=r.me?(key.run&&state=='race'?VMAX:0):r.pace+Math.sin(t*.8+r.ph)*.5;
+    if(r.end)want=0;
+    const a=clamp(want-r.v,-9*dt,5*dt);r.v+=a;r.x+=r.v*dt;r.ph+=r.v*dt*1.9;
+    if(!r.me&&!r.end&&r.x>4&&R()<.055*dt)drop(r);
+    if(r.me&&!r.end){
+      const s=r.v/VMAX,dir=key.r-key.l;tilt+=(dir-tilt)*(1-Math.exp(-14*dt));
+      const wob=Math.sin(t*2.3+r.pace)*1.1+Math.sin(t*3.7)*.9+Math.sin(t*6.1+1)*.6;
+      bv+=(2*b*(.3+s)+tilt*6+wob*(.15+1.35*s)-a/dt*.14)*dt;bv*=Math.exp(-.9*dt);b+=bv*dt;
+      if(Math.abs(b)>1)drop(r);
+    }
+    if(!r.end&&r.x>=LEN){r.end=++done;if(r.me)finish(r)}
+  }
+}
+function finish(r){
+  state='end';const rec=!best||clock<best;if(rec){best=clock;try{localStorage.setItem('lemon-best',clock)}catch{}}
+  setTimeout(()=>{$('title').textContent=['You won!','Second place','Third place','Fourth place'][r.end-1];
+  $('text').textContent=`Your time was ${clock.toFixed(1)} seconds.\n${rec?'That’s your best yet.':`Your best is ${best.toFixed(1)} seconds.`}`;$('go').textContent='Race again';$('card').hidden=false;$('go').focus()},900);
+}
+// ---------- drawing ----------
+const line=(p,w,c)=>{g.strokeStyle=c;g.lineWidth=w;g.lineCap=g.lineJoin='round';g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke()};
+const oval=(x,y,a,c,h=a,rot=0)=>{g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,h,rot,0,TAU);g.fill()};
+function lemon(x,y,s,rot){g.save();g.translate(x,y);g.rotate(rot);g.scale(s,s);
+  g.fillStyle='#ffd91f';g.beginPath();g.moveTo(-1.35,0);g.bezierCurveTo(-1,-.25,-.9,-.85,0,-.85);g.bezierCurveTo(.9,-.85,1,-.25,1.35,0);g.bezierCurveTo(1,.25,.9,.85,0,.85);g.bezierCurveTo(-.9,.85,-1,.25,-1.35,0);g.fill();
+  g.save();g.clip();oval(.15,.75,1.1,'#e8ae0c',.42);g.restore();oval(-.35,-.42,.3,'#fff3a0',.13,-.4);g.restore()}
+function runner(r,x,y,s){
+  const [name,shirt,hair,skin]=r.l,p=r.ph,m=clamp(r.v/3,0,1),down=r.drop>0,sh=down?.35*Math.sin(clamp(r.drop/DROP,0,1)*Math.PI):0;
+  oval(x,y,s*.55,'#1f5a1c55',s*.12);
+  g.save();g.translate(x,y-Math.abs(Math.sin(p))*.07*s*m);g.scale(s,s);
+  const hip=-.85+sh,leg=(q,c)=>{const a=Math.sin(q)*.8*m,k=Math.max(0,Math.cos(q))*1.1*m,kx=Math.sin(a)*.42+sh*.6,ky=hip+Math.cos(a)*.42,fx=kx+Math.sin(a-k)*.42-sh*.8,fy=Math.min(-.03,ky+Math.cos(a-k)*.42);line([[0,hip],[kx,ky]],.2,'#2c4a7c');line([[kx,ky],[fx,fy]],.13,c);line([[fx,fy],[fx+.14,fy]],.12,'#fff')};
+  leg(p+Math.PI,skin);
+  const lean=.1*m+sh*.7,nx=lean,ny=hip-.62;
+  const aa=Math.sin(p)*.8*m;line([[nx,ny+.1],[nx-Math.sin(aa)*.28-.06,ny+.4],[nx-Math.sin(aa)*.28+.12,ny+.62]],.12,skin);
+  leg(p,skin);
+  line([[0,hip-.05],[nx,ny+.08]],.38,shirt);
+  g.fillStyle='#fff';g.fillRect(nx/2-.13,hip-.42,.26,.24);g.fillStyle='#23331a';g.font='900 .2px Nunito';g.save();g.translate(nx/2,hip-.3);g.scale(.01,.01);g.font='900 20px Nunito,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(r.i+1,0,0);g.restore();
+  const hx=nx+.06,hy=ny-.3;oval(hx-.05,hy-.05,.29,hair);oval(hx+.03,hy+.03,.25,skin);g.fillStyle=hair;g.beginPath();g.arc(hx,hy-.05,.27,Math.PI,-.15);g.fill();
+  if(r.i%2)oval(hx-.32,hy-.02,.12,hair);oval(hx+.16,hy+.02,.032,'#23331a');line([[hx+.1,hy+.15],[hx+.2,hy+(down?.12:.14)]],.03,'#23331a');
+  const ex=nx+.62,ey=ny+.22+sh*.5;line([[nx,ny+.1],[nx+.28,ny+.3],[ex,ey]],.12,shirt);oval(ex,ey,.08,skin);
+  const ti=r.me?tilt*.25:0,bx=ex+.55;line([[ex,ey],[bx-.1,ey-.02+ti*.3]],.05,'#a96b35');oval(bx,ey+ti*.3,.17,'#c98a4a',.07,ti);
+  if(!down)lemon(bx+(r.me&&!r.end?b*.12:Math.sin(r.ph*2)*.03),ey-.1,.125,r.me?b*2:0);
+  else{const q=1-r.drop/DROP,f=Math.min(1,q*3.2);lemon(bx+r.side*f*.35,ey-.1+-ey*f*f,.125,f*5*r.side)}
+  g.restore();
+}
+function spoon(){
+  const me=racers[3],s=clamp(Math.min(W/9,H/9),34,74),x=W/2,y=H-(W<700?92:84)-s*.35;
+  g.save();g.translate(x,y);g.rotate(tilt*.2);
+  line([[-s*1.7,s*.12],[-Math.max(s*4,W*.24),s*.5]],s*.3,'#a96b35');
+  oval(0,s*.12,s*2.05,'#8a5426',s*.62);oval(0,0,s*2.05,'#c98a4a',s*.55);oval(0,s*.03,s*1.72,'#a96b35',s*.38);
+  g.fillStyle='#ffe9b0';g.fillRect(-1.5,-s*.12,3,s*.28);
+  if(!(me.drop>0)){const p=b*s*1.6;oval(p,s*.1,s*.7,'#0003',s*.16);lemon(p,-s*.42,s*.72,b*2.4)}
+  g.restore();
+  if(me.drop>0)label('Dropped it! Picking up…',x,y-s*.9,22);
+  else if(Math.abs(b)>.6&&state=='race')label('Steady!',x,y-s*1.5,24);
+}
+function label(s,x,y,z,c='#23331a'){g.font=`900 ${z}px Nunito,sans-serif`;g.textAlign='center';g.lineWidth=z/5;g.lineJoin='round';g.strokeStyle='#fffbe6';g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y)}
+function draw(){
+  const me=racers[3],top=H*.33,bot=H*.72,M=clamp(W/13,44,95),cam=me.x-(W/M)*.3,X=m=>(m-cam)*M;
+  let k=g.createLinearGradient(0,0,0,top);k.addColorStop(0,'#5cc3f2');k.addColorStop(1,'#d5f3fb');g.fillStyle=k;g.fillRect(0,0,W,top+2);
+  oval(W*.82,H*.11,H*.055,'#fff6b8');
+  for(let i=0;i<6;i++){const x=((i*331-cam*7)%(W+400)+W+400)%(W+400)-200,y=H*(.07+.035*(i%3));oval(x,y,46,'#fff',15);oval(x+26,y-9,28,'#fff',16)}
+  const far=(p,f,c,h)=>{g.fillStyle=c;for(let i=-1;i<W/p+2;i++){const x=i*p-((cam*M*f)%p+p)%p;g.beginPath();g.ellipse(x,top,p*.72,h,0,Math.PI,0);g.fill()}};
+  far(330,.12,'#9bd6a0',H*.12);far(190,.25,'#6dbb68',H*.08);
+  // crowd behind a fence, with bunting
+  const C=['#e0323c','#3b6fd4','#ffd91f','#f07c22','#a13fb0','#fffbe6'],i0=Math.floor(cam*.8/.55)-1,cs=M*.55;
+  for(let i=i0;i<i0+W/cs+3;i++){const x=i*cs-cam*M*.8,n=((i*7919)%97+97)%97,j=state=='race'?Math.abs(Math.sin(t*6+n))*5:0;line([[x,top+6-j],[x,top-cs*.35-j]],cs*.62,C[n%6]);oval(x,top-cs*.9-j,cs*.27,['#f0c39a','#8d5a3a','#c98d62'][n%3]);g.fillStyle=['#2d1b12','#d8a23a','#6b3f22'][n%3];g.beginPath();g.arc(x,top-cs*.93-j,cs*.28,Math.PI,0);g.fill()}
+  g.fillStyle='#fffbe6';g.fillRect(0,top-4,W,H*.035);
+  for(let p=Math.floor(cam/8)*8;X(p)<W+9*M;p+=8){const a=X(p),z=X(p+8),y=top-H*.17;line([[a,y],[a,top+8]],5,'#8a5426');for(let i=0;i<14;i++){const f=i/14,yy=y+Math.sin(f*Math.PI)*H*.045,x=a+(z-a)*f,w=(z-a)/15;g.fillStyle=C[i%5];g.beginPath();g.moveTo(x,yy);g.lineTo(x+w,yy+2);g.lineTo(x+w/2,yy+H*.03);g.fill()}}
+  // field
+  g.fillStyle='#58b04a';g.fillRect(0,top+H*.03,W,H);
+  g.fillStyle='#64bd54';for(let m=Math.floor(cam/10)*10;X(m)<W;m+=10)g.fillRect(X(m),top+H*.03,5*M,H);
+  const ly=i=>top+H*.06+(bot-top)*i/4;
+  for(let i=0;i<5;i++){g.fillStyle='#ffffffd0';g.fillRect(0,ly(i),W,3+i*.6)}
+  for(let m=10;m<LEN;m+=10){g.fillStyle='#ffffff70';g.fillRect(X(m)-2,ly(0),4,ly(4)-ly(0));label(m+' m',X(m),ly(4)+24,16)}
+  g.fillStyle='#fff';g.fillRect(X(.85)-4,ly(0),8,ly(4)-ly(0));
+  const q=(ly(4)-ly(0))/16;for(let i=0;i<16;i++)for(let j=0;j<3;j++){g.fillStyle=(i+j)%2?'#23331a':'#fff';g.fillRect(X(LEN+1)+j*q,ly(0)+i*q,q+.5,q+.5)}
+  if(X(LEN)<W+300){const x=X(LEN+1)+q*1.5;line([[x,ly(0)],[x,top-H*.2]],9,'#e0323c');label('Finish',x,top-H*.215,30,'#e0323c')}
+  racers.forEach((r,i)=>{const y=ly(i)+(ly(1)-ly(0))*.8,s=H*(.098+i*.009),x=X(r.x);if(x>-200&&x<W+200){runner(r,x,y,s);if(state!='race'||r.me)label(r.l[0],x,y-s*2.2,15)}else if(x>W)label(r.l[0]+' ▶',W-50,y,15)});
+  // progress strip
+  const pw=Math.min(W-250,420);if(pw>60){const x=(W-pw)/2;line([[x,30],[x+pw,30]],8,'#fffbe6');racers.forEach(r=>{oval(x+pw*clamp(r.x/LEN,0,1),30,r.me?11:8,'#fffbe6');oval(x+pw*clamp(r.x/LEN,0,1),30,r.me?9:6,r.l[1])})}
+  spoon();
+  if(state=='count')label(Math.ceil(wait),W/2,H*.3,H*.16,'#e0323c');else if(state=='race'&&clock<.8)label('Go!',W/2,H*.3,H*.16,'#e0323c');
+  const pl=me.end||1+racers.filter(r=>r!=me&&(r.end||r.x>me.x)).length;
+  $('place').textContent=state=='menu'?'':['1st','2nd','3rd','4th'][pl-1];$('time').textContent=state=='menu'?'':clock.toFixed(1)+' s';
+}
+const K={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'run',KeyW:'run',Space:'run'};
+addEventListener('keydown',e=>{const k=K[e.code];if(!k||(!$('card').hidden&&k=='run'))return;e.preventDefault();key[k]=1});
+addEventListener('keyup',e=>{if(K[e.code])key[K[e.code]]=0});
+addEventListener('blur',()=>{key.l=key.r=key.run=0});
+document.querySelectorAll('#pad button').forEach(e=>{const s=v=>()=>{key[e.dataset.k]=v;e.classList.toggle('on',!!v)};e.tabIndex=-1;
+  e.onpointerdown=v=>{v.preventDefault();e.setPointerCapture(v.pointerId);s(1)()};e.onpointerup=e.onpointercancel=e.onlostpointercapture=s(0);e.oncontextmenu=v=>v.preventDefault()});
+$('go').onclick=start;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();reset();
+let last=0;function frame(n){let dt=Math.min(.05,(n-last)/1000);last=n;for(let i=0;i<4&&dt>0;i++)update(dt/4);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+window.game={get b(){return b},get bv(){return bv},get me(){return racers[3]},get state(){return state},get clock(){return clock},key};
+}</script></body></html>
